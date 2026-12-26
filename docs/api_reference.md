@@ -114,7 +114,33 @@ GET /memory/profile/user_123
 
 ---
 
-## 5. Python SDK 调用(推荐用于集成)
+## 5. DELETE /memory/{user_id}(一键遗忘,v0.2.0)
+
+删除该用户 L1 + L2 + L3 全部事实(含历史版本)+ 画像。
+
+```http
+DELETE /memory/user_123
+```
+
+```json
+{ "ok": true, "user_id": "user_123", "l1": 4, "l2": 2,
+  "l3": { "facts": 5, "profile": 1 } }
+```
+
+## 6. DELETE /memory/{user_id}/facts/{fact_id}
+
+删除单条长期记忆事实(校验归属,不存在返回 404)。
+
+## 7. GET /memory/facts/{user_id}
+
+列出长期记忆事实;`?include_superseded=true` 含历史版本。
+
+> 鉴权:设置 `API_KEY` 后,以上 `/chat` 与 `/memory/*` 接口需带
+> `X-API-Key` 请求头;未设置则无鉴权(仅本地开发)。
+
+---
+
+## 8. Python SDK 调用(推荐用于集成)
 
 ```python
 from ragagent import AgenticRAGAgent
@@ -140,17 +166,19 @@ for token in agent.stream("user_123", "..."):
 
 ---
 
-## 6. 错误码
+## 9. 错误码
 
 | 状态码 | 含义 |
 |--------|------|
 | 200 | 成功 |
 | 422 | 请求参数错误 |
-| 500 | 服务异常(详见返回的 detail) |
+| 401 | API Key 缺失或错误(设置了 API_KEY 时) |
+| 404 | 事实不存在 |
+| 500 | 服务异常(detail 不含内部细节) |
 
 ---
 
-## 7. 限流
+## 10. 限流
 
 目前无强制限流,生产建议在 API 网关层加入:
 - 单用户 QPS ≤ 5
@@ -158,6 +186,6 @@ for token in agent.stream("user_123", "..."):
 
 ---
 
-## 8. 完整代码示例
+## 11. 完整代码示例
 
 参考 [examples/basic_chat.py](../examples/basic_chat.py)。

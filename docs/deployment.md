@@ -4,7 +4,7 @@
 
 ```bash
 # 1. 启动依赖服务
-docker-compose up -d redis postgres milvus
+docker compose up -d redis postgres milvus
 
 # 2. 配置环境变量
 cp .env.example .env
@@ -33,13 +33,13 @@ curl -X POST http://localhost:8000/chat \
 
 ```bash
 # 启动所有服务(包括 app)
-docker-compose up -d
+docker compose up -d
 
 # 看日志
-docker-compose logs -f memoryagent-app
+docker compose logs -f memoryagent-app
 
 # 扩缩容
-docker-compose up -d --scale memoryagent-app=3
+docker compose up -d --scale memoryagent-app=3
 ```
 
 ---
@@ -56,10 +56,10 @@ docker-compose up -d --scale memoryagent-app=3
 
 | 优化 | 收益 | 实施成本 |
 |------|------|---------|
-| 语义缓存 | Token -65% | 低 |
-| 提示词压缩 | Token -30% | 低 |
-| 小模型分级 | 成本 -50% | 中 |
-| vLLM 自部署 | 吞吐 × 5 | 高 |
+| 语义缓存(路线图,未实现) | 待实测 | 低 |
+| 提示词压缩 | 待实测 | 低 |
+| 小模型分级 | 待实测 | 中 |
+| vLLM 自部署 | 待实测 | 高 |
 | 流式输出 | UX 显著提升 | 低 |
 
 ### 4.2 向量库优化
@@ -89,7 +89,7 @@ docker-compose up -d --scale memoryagent-app=3
 
 ### 推荐工具
 
-- **Langfuse**(LLM 调用链路)
+- **Langfuse**(LLM 调用链路,路线图未接线)
 - **Prometheus + Grafana**(基础设施)
 - **Sentry**(异常捕获)
 - **ELK**(日志聚合)

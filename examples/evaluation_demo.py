@@ -1,5 +1,5 @@
 """
-评估示例 - 演示如何用 Ragas + LLM-as-Judge 评估
+评估示例 - 简化关键词覆盖评估(正式评测见 eval/ 黄金集)
 """
 import sys
 from pathlib import Path
@@ -36,12 +36,11 @@ def main():
     print("=" * 60)
     if "error" not in metrics:
         print(f"  总样本数: {metrics.get('total')}")
-        print(f"  Recall@K (关键词覆盖): {metrics.get('recall_at_k')}")
-        print(f"  Faithfulness (忠实度): {metrics.get('faithfulness')}")
+        print(f"  答案关键词覆盖率: {metrics.get('answer_keyword_coverage')}")
         print()
         print("  详情:")
         for d in metrics.get("details", [])[:10]:
-            status = "✅" if d["facts_pass"] else "❌"
+            status = "✅" if d["keyword_coverage"] >= 0.6 else "❌"
             print(f"  {status} Q: {d['query'][:40]}")
             print(f"      A: {d['answer_preview']}")
             print(f"      keyword_cov={d['keyword_coverage']:.2f}")
