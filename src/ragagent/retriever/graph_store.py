@@ -4,9 +4,7 @@ GraphRAG 模块:知识图谱 + 多跳推理
 - Neo4j 存储图谱
 - 支持多跳子图检索
 """
-from typing import List, Dict, Optional
-import json
-import re
+from typing import Dict, List, Optional
 
 from ..config import settings
 from ..llm_client import get_llm_client

@@ -30,7 +30,7 @@ def main():
 
     # 1. 加载训练数据
     collector = TrainingDataCollector(data_dir=args.data_dir)
-    data_path = Path(args.data_dir) / f"train_*.jsonl"
+    data_path = Path(args.data_dir) / "train_*.jsonl"
     data_files = list(Path(args.data_dir).glob("train_*.jsonl"))
 
     if not data_files:
@@ -62,10 +62,10 @@ def main():
 
     # 3. 合并可部署模型
     merged = tuner.merge_and_save(adapter_path)
-    print(f"\n✅ 训练完成!")
+    print("\n✅ 训练完成!")
     print(f"   适配器: {adapter_path}")
     print(f"   合并模型: {merged}")
-    print(f"\n下一步:")
+    print("\n下一步:")
     print(f"   vllm serve {merged} --port 8001")
 
 

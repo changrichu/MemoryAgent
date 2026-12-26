@@ -2,8 +2,8 @@
 跑评估 - 基于黄金测试集评估 RAG 质量
 """
 import argparse
-import sys
 import json
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -33,10 +33,10 @@ def main():
         return
 
     print(f"[eval] 加载黄金集: {golden_path}")
-    print(f"[eval] 初始化 Agent...")
+    print("[eval] 初始化 Agent...")
     agent = AgenticRAGAgent()
 
-    print(f"[eval] 开始评估...")
+    print("[eval] 开始评估...")
     metrics = evaluate_rag(agent, str(golden_path))
 
     print("\n" + "=" * 60)

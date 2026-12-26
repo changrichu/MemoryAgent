@@ -18,7 +18,7 @@ def main():
     print("=" * 60)
     print("三层记忆 Direct Demo")
     print("=" * 60)
-    llm = get_llm_client()
+    get_llm_client()
     l1 = L1WorkingMemory()
     l2 = L2EpisodicMemory()
     l3 = L3LongTermMemory()

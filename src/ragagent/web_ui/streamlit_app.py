@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+
 import streamlit as st
-from typing import Optional
 
 
 def build_app():
@@ -25,7 +25,7 @@ def build_app():
     )
 
     st.title("🧠 MemoryAgent")
-    st.caption("基于多级记忆机制的 Agentic RAG 对话系统 · v0.1.0")
+    st.caption("基于多级记忆机制的 Agentic RAG 对话系统 · v0.2.0")
 
     # ========== Sidebar ==========
     with st.sidebar:
@@ -41,10 +41,8 @@ def build_app():
 
         st.divider()
 
-        st.markdown("### 📊 评估指标")
-        st.metric("Recall@10", "0.92", "+4.4%")
-        st.metric("Hallucination", "2.3%", "-0.8%")
-        st.metric("P99 延迟", "1.2s", "-5%")
+        st.markdown("### 📊 评估")
+        st.caption("跑 make eval 查看记忆评测黄金集结果(离线模式)")
 
     # ========== 主区 ==========
     tab1, tab2, tab3, tab4 = st.tabs([
@@ -110,13 +108,13 @@ def build_app():
                     if st.button("👍 满意", key=f"good_{len(st.session_state.messages)}"):
                         st.success("已记录反馈,谢谢!")
                         st.session_state.setdefault("feedback", []).append(
-                            {"query": prompt, "rating": 5}
+                            {"query": prompt, "answer": answer, "rating": 5}
                         )
                 with col2:
                     if st.button("👎 不满意", key=f"bad_{len(st.session_state.messages)}"):
                         st.warning("已记录反馈,谢谢!")
                         st.session_state.setdefault("feedback", []).append(
-                            {"query": prompt, "rating": 1}
+                            {"query": prompt, "answer": answer, "rating": 1}
                         )
 
                 st.session_state.messages.append({
@@ -206,15 +204,19 @@ def build_app():
         st.subheader("📊 评估体系")
 
         st.markdown("""
-        本系统使用以下指标评估 RAG 质量:
+        记忆评测黄金集(eval/cases.json,26 条场景用例)指标:
 
-        | 指标 | 描述 | 当前值 |
-        |------|------|--------|
-        | Recall@10 | Top 10 召回率 | 92% |
-        | MRR | 平均倒排排名 | 0.83 |
-        | Faithfulness | 答案忠实度 | 0.95 |
-        | Hallucination | 幻觉率 | 2.3% |
-        | P99 Latency | P99 延迟 | 1.2s |
+        | 指标 | 描述 |
+        |------|------|
+        | pass_rate | 用例通过率 |
+        | answer_keyword_coverage | 答案关键词覆盖率 |
+        | evidence_hit_rate | 期望证据召回命中率 |
+        | refusal_accuracy | 应拒答准确率 |
+        | conflict_latest_rate | 冲突时答出最新版本比例 |
+        | forget_success_rate | 一键遗忘成功率 |
+
+        离线模式(make eval)只验证记忆管线,不代表真实模型效果;
+        真实效果请跑 make eval-llm 并注明模型与日期。
         """)
 
         st.divider()
@@ -222,8 +224,8 @@ def build_app():
 
         if st.button("🧪 跑黄金集评估"):
             try:
-                from ragagent.evaluation import evaluate_rag
                 from ragagent import AgenticRAGAgent
+                from ragagent.evaluation import evaluate_rag
                 agent = AgenticRAGAgent()
                 with st.spinner("评估中..."):
                     metrics = evaluate_rag(
@@ -270,7 +272,7 @@ def build_app():
                         for fb in st.session_state.feedback:
                             collector.add_sample(TrainingSample(
                                 instruction=fb["query"],
-                                output="",  # 需要从对话历史补
+                                output=fb.get("answer", ""),
                                 score=fb["rating"] / 5.0,
                             ))
                         path = collector.save()
@@ -282,12 +284,12 @@ def build_app():
 
         with col_r:
             st.markdown("### 🔧 模型微调")
-            base_model = st.selectbox(
+            st.selectbox(
                 "基模型",
                 options=["qwen2.5-7b", "qwen2.5-14b", "llama-3.1-8b", "deepseek-7b"],
             )
-            epochs = st.slider("Epochs", 1, 10, 3)
-            lr = st.number_input("Learning Rate", value=2e-4, format="%.5f")
+            st.slider("Epochs", 1, 10, 3)
+            st.number_input("Learning Rate", value=2e-4, format="%.5f")
 
             if st.button("🚀 启动微调(需 GPU)"):
                 st.warning("需要 GPU 环境,请在终端运行: python scripts/finetune_lora.py")

@@ -1,12 +1,13 @@
-version: '3.8'
-
+# MemoryAgent 本地开发编排
+# ⚠️ 口令默认值仅供本地开发;公网/共享环境务必在 .env 里改强口令并设置 API_KEY。
+# 依赖服务端口默认只绑 127.0.0.1,不对公网暴露。
 services:
   # ============ Redis - L1 工作记忆 ============
   redis:
     image: redis:7-alpine
     container_name: memoryagent-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
     command: redis-server --appendonly yes
@@ -21,11 +22,11 @@ services:
     image: pgvector/pgvector:pg16
     container_name: memoryagent-postgres
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_DB: memoryagent
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: ${POSTGRES_DB:-memoryagent}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./scripts/init_pg.sql:/docker-entrypoint-initdb.d/init.sql
@@ -61,8 +62,8 @@ services:
       - etcd
       - minio
     ports:
-      - "19530:19530"
-      - "9091:9091"
+      - "127.0.0.1:19530:19530"
+      - "127.0.0.1:9091:9091"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
       interval: 30s
@@ -73,26 +74,26 @@ services:
     container_name: milvus-minio
     image: minio/minio:RELEASE.2023-09-04T19-51-10Z
     environment:
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
     volumes:
       - milvus-minio:/minio_data
     command: minio server /minio_data --address ":9000"
     ports:
-      - "9000:9000"
+      - "127.0.0.1:9000:9000"
 
-  # ============ Neo4j - 知识图谱(可选) ============
+  # ============ Neo4j - 知识图谱(可选,实验性) ============
   neo4j:
     image: neo4j:5.20-community
     container_name: memoryagent-neo4j
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
     environment:
-      NEO4J_AUTH: neo4j/neo4j123
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-neo4j123}
     volumes:
       - neo4j-data:/data
-    profiles: ["full"]   # 默认不启动,需要时 docker-compose --profile full up
+    profiles: ["full"]
 
   # ============ MemoryAgent API 服务 ============
   app:
@@ -108,10 +109,16 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
-    volumes:
-      - .:/app
-    command: uvicorn ragagent.main:app --host 0.0.0.0 --port 8000 --reload
+      - path: .env
+        required: false
+    environment:
+      # 容器内必须用服务名,不能用 .env 里的 localhost
+      REDIS_HOST: redis
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+      MILVUS_HOST: milvus
+      NEO4J_URI: bolt://neo4j:7687
+    command: uvicorn ragagent.main:app --host 0.0.0.0 --port 8000
 
 volumes:
   redis-data:

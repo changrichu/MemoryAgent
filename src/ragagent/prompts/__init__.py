@@ -1,9 +1,9 @@
 from .templates import (
-    ROUTER_PROMPT,
-    REWRITER_PROMPT,
     ANSWER_PROMPT,
-    VERIFY_PROMPT,
     FACT_EXTRACT_PROMPT,
+    REWRITER_PROMPT,
+    ROUTER_PROMPT,
+    VERIFY_PROMPT,
 )
 
 __all__ = [

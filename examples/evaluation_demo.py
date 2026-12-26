@@ -2,7 +2,6 @@
 评估示例 - 演示如何用 Ragas + LLM-as-Judge 评估
 """
 import sys
-import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))

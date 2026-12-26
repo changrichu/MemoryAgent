@@ -10,16 +10,16 @@ set -e
 
 # 1. 确保依赖服务在跑
 echo "[1/4] 检查依赖服务..."
-docker-compose up -d redis postgres milvus
+docker compose up -d redis postgres milvus etcd minio
 
 # 2. 启动 API
+mkdir -p logs
 echo "[2/4] 启动 FastAPI (8000)..."
 nohup uvicorn ragagent.main:app --host 0.0.0.0 --port 8000 > logs/api.log 2>&1 &
 echo $! > logs/api.pid
 
 # 3. 启动 Web UI
 echo "[3/4] 启动 Streamlit (8501)..."
-mkdir -p logs
 nohup streamlit run src/ragagent/web_ui/streamlit_app.py \
     --server.port 8501 \
     --server.address 0.0.0.0 > logs/ui.log 2>&1 &

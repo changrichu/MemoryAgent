@@ -1,27 +1,23 @@
 """
 Agentic RAG 主控图
 - LangGraph 编排 Router → Rewriter → Retriever → Verifier → Generator
-- 支持检索质量自检 + 不合格时循环重检
+  (langgraph 未安装时降级为等价的顺序执行,离线评测/测试可跑)
+- 组件全部可注入(llm / l1 / l2 / l3 / retriever / router / rewriter)
+- forget_user():一键遗忘 L1+L2+L3+画像
 """
-from typing import Dict, List, Optional, TypedDict, Annotated
 import operator
+from typing import Annotated, Dict, List, Optional, TypedDict
 
-from langgraph.graph import StateGraph, END
-
-from .router import Router
-from .rewriter import Rewriter
-from ..retriever import HybridRetriever, BGEReranker
-from ..memory import L1WorkingMemory, L2EpisodicMemory, L3LongTermMemory
-from ..llm_client import get_llm_client
-from ..prompts import ANSWER_PROMPT, VERIFY_PROMPT
 from ..config import settings
+from ..prompts import ANSWER_PROMPT, VERIFY_PROMPT
 from ..utils.logger import get_logger
+from .rewriter import Rewriter
+from .router import Router
 
 logger = get_logger(__name__)
 
 
 class AgentState(TypedDict):
-    """Agent 状态(在 LangGraph 节点间传递)"""
     user_id: str
     query: str
     history: List[Dict]
@@ -33,47 +29,64 @@ class AgentState(TypedDict):
     answer: str
     final_answer: str
     sources: List[str]
-    # 处理 accumulated
     logs: Annotated[List[str], operator.add]
 
 
 class AgenticRAGAgent:
     """端到端 Agentic RAG 入口"""
 
-    def __init__(self):
-        self.router = Router()
-        self.rewriter = Rewriter()
-        self.retriever = HybridRetriever(
-            l1=L1WorkingMemory(),
-            l2=L2EpisodicMemory(),
-            l3=L3LongTermMemory(),
-            reranker=BGEReranker(),
-        )
-        self.llm = get_llm_client()
-        self.l1 = self.retriever.l1
-        self.l2 = self.retriever.l2
-        self.l3 = self.retriever.l3
+    def __init__(
+        self,
+        llm=None,
+        l1=None,
+        l2=None,
+        l3=None,
+        retriever=None,
+        router=None,
+        rewriter=None,
+        reranker=None,
+    ):
+        if llm is None:
+            from ..llm_client import get_llm_client
+
+            llm = get_llm_client()
+        self.llm = llm
+        if retriever is None:
+            from ..memory import L1WorkingMemory, L2EpisodicMemory, L3LongTermMemory
+            from ..retriever import BGEReranker, HybridRetriever
+
+            l1 = l1 or L1WorkingMemory()
+            l2 = l2 or L2EpisodicMemory(llm=llm)
+            l3 = l3 or L3LongTermMemory(llm=llm)
+            retriever = HybridRetriever(
+                l1=l1, l2=l2, l3=l3, reranker=reranker or BGEReranker()
+            )
+        self.retriever = retriever
+        self.l1 = l1 or retriever.l1
+        self.l2 = l2 or retriever.l2
+        self.l3 = l3 or retriever.l3
+        self.router = router or Router(llm=llm)
+        self.rewriter = rewriter or Rewriter(llm=llm, l1=self.l1, l3=self.l3)
         self.graph = self._build_graph()
 
     # ========== 节点实现 ==========
-
     def _node_router(self, state: AgentState) -> AgentState:
         state["routing"] = self.router.decide(state["query"], state.get("history"))
         state["logs"] = [f"📍 Router: {state['routing'].get('decision')}"]
         return state
 
     def _node_direct_answer(self, state: AgentState) -> AgentState:
-        """不走 RAG,直接 LLM 答"""
         history_text = self._format_history(state.get("history"))
-        profile = self.l3.get_profile(state["user_id"])
-
+        profile = self._safe_profile(state["user_id"])
         prompt = ANSWER_PROMPT.format(
             profile=self._format_profile(profile),
             retrieved_context="(本次未触发检索)",
             recent_dialog=history_text,
             query=state["query"],
         )
-        answer = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.7)
+        answer = self.llm.chat(
+            [{"role": "user", "content": prompt}], temperature=0.7
+        )
         state["answer"] = answer
         state["final_answer"] = answer
         state["evidence"] = []
@@ -92,14 +105,12 @@ class AgenticRAGAgent:
         return state
 
     def _node_retriever(self, state: AgentState) -> AgentState:
-        rewritten_query = state["rewritten"]["rewritten_query"]
         result = self.retriever.retrieve(
             user_id=state["user_id"],
-            query=rewritten_query,
+            query=state["rewritten"]["rewritten_query"],
             top_k=settings.final_top_k,
             l3_candidates=settings.l3_top_k,
         )
-        # 把 L1 直接拼到 evidence
         evidence = list(result.get("retrieved", []))
         state["evidence"] = evidence
         state["retrieved"] = result
@@ -108,102 +119,84 @@ class AgenticRAGAgent:
         return state
 
     def _node_verifier(self, state: AgentState) -> AgentState:
-        """Self-RAG 自检,不通过就回到 rewriter"""
+        """检索质量自检(生成前):证据为空/过弱时触发一次重检"""
         if state["attempts"] >= 3:
             state["logs"] = ["📍 达到最大重试次数,跳过验证"]
             return state
-
         evidence_text = "\n".join(
-            f"[{e.get('source','?')}] {e.get('content','')[:200]}"
+            f"[{e.get('source', '?')}] {e.get('content', '')[:200]}"
             for e in state.get("evidence", [])
         )
-
         prompt = VERIFY_PROMPT.format(
             query=state["query"],
             evidence=evidence_text or "(空)",
             draft="(待生成)",
         )
         result = self.llm.chat_json(
-            [{"role": "user", "content": prompt}],
-            temperature=0.1,
+            [{"role": "user", "content": prompt}], temperature=0.1
         )
-
         acceptable = result.get("is_acceptable", True)
         score = float(result.get("faithfulness_score", 1.0))
-
         if acceptable and score >= 0.7:
-            state["logs"] = [f"📍 Verifier: 通过 (faith={score:.2f})"]
+            state["logs"] = [f"📍 Verifier: 通过 (score={score:.2f})"]
         else:
             state["rewritten"]["rewritten_query"] = (
                 state["query"] + " (更详细、更具体的事实)"
             )
-            state["logs"] = [f"📍 Verifier: 重检 (faith={score:.2f})"]
-
+            state["logs"] = [f"📍 Verifier: 重检 (score={score:.2f})"]
         return state
 
     def _node_generate(self, state: AgentState) -> AgentState:
-        profile = self.l3.get_profile(state["user_id"])
+        profile = self._safe_profile(state["user_id"])
         retrieved_context = "\n".join(
-            f"[{e.get('source','?')}|score={e.get('final_score',0):.2f}] "
-            f"{e.get('content','')[:300]}"
+            f"[{e.get('source', '?')}|score={e.get('final_score', 0):.2f}] "
+            f"{e.get('content', '')[:300]}"
             for e in state.get("evidence", [])
         )
-
-        history_text = self._format_history(state.get("history"))
-
         prompt = ANSWER_PROMPT.format(
             profile=self._format_profile(profile),
             retrieved_context=retrieved_context or "(未检索到相关记忆)",
-            recent_dialog=history_text,
+            recent_dialog=self._format_history(state.get("history")),
             query=state["query"],
         )
         answer = self.llm.chat(
-            [{"role": "user", "content": prompt}],
-            temperature=0.5,
+            [{"role": "user", "content": prompt}], temperature=0.5
         )
         state["answer"] = answer
         state["final_answer"] = answer
         state["sources"] = [
-            f"{e.get('source')}:{e.get('content','')[:80]}"
+            f"{e.get('source')}:{e.get('content', '')[:80]}"
             for e in state.get("evidence", [])
         ]
         state["logs"] = ["📍 Generate: 完成生成"]
         return state
 
     def _node_memorize(self, state: AgentState) -> AgentState:
-        """对话后写入 L1(短期)+ 触发 L2 摘要 + 写 L3 事实"""
         user_id = state["user_id"]
         user_msg = state["query"]
         ai_msg = state["final_answer"]
-
-        # L1 工作记忆
-        self.l1.add(user_id, "user", user_msg)
-        self.l1.add(user_id, "assistant", ai_msg)
-
-        # L2 摘要(消息数达阈值时)
-        all_msgs = self.l1.get_recent(user_id, n=50)
-        if len(all_msgs) >= settings.l2_summary_trigger:
-            self.l2.maybe_summarize(user_id, all_msgs)
-
-        # L3 事实抽取
         try:
-            self.l3.extract_and_store(
-                user_id,
-                f"用户: {user_msg}\n助手: {ai_msg}",
-            )
+            self.l1.add(user_id, "user", user_msg)
+            self.l1.add(user_id, "assistant", ai_msg)
+        except Exception as e:
+            logger.warning(f"L1 写入失败: {e}")
+        try:
+            all_msgs = self.l1.get_recent(user_id, n=50)
+            if len(all_msgs) >= settings.l2_summary_trigger:
+                self.l2.maybe_summarize(user_id, all_msgs)
+        except Exception as e:
+            logger.warning(f"L2 摘要失败: {e}")
+        try:
+            self.l3.extract_and_store(user_id, f"用户: {user_msg}\n助手: {ai_msg}")
         except Exception as e:
             logger.warning(f"L3 写入失败: {e}")
-
         state["logs"] = ["📍 Memorize: 已写入三层记忆"]
         return state
 
     # ========== 编排 ==========
-
     def _should_retrieve(self, state: AgentState) -> str:
         decision = state.get("routing", {}).get("decision", "retrieve_short")
-        if Router.needs_retrieval(decision):
-            return "retriever"
-        return "direct"
+        return "retriever" if Router.needs_retrieval(decision) else "direct"
 
     def _should_retry(self, state: AgentState) -> str:
         last_log = state.get("logs", [])[-1] if state.get("logs") else ""
@@ -211,9 +204,13 @@ class AgenticRAGAgent:
             return "retry"
         return "generate"
 
-    def _build_graph(self) -> StateGraph:
+    def _build_graph(self):
+        try:
+            from langgraph.graph import END, StateGraph
+        except ImportError:
+            logger.warning("langgraph 未安装,使用顺序执行编排")
+            return None
         graph = StateGraph(AgentState)
-
         graph.add_node("router", self._node_router)
         graph.add_node("direct", self._node_direct_answer)
         graph.add_node("rewriter", self._node_rewriter)
@@ -221,36 +218,57 @@ class AgenticRAGAgent:
         graph.add_node("verifier", self._node_verifier)
         graph.add_node("generate", self._node_generate)
         graph.add_node("memorize", self._node_memorize)
-
         graph.set_entry_point("router")
         graph.add_conditional_edges(
-            "router", self._should_retrieve,
+            "router",
+            self._should_retrieve,
             {"retriever": "rewriter", "direct": "direct"},
         )
         graph.add_edge("rewriter", "retriever")
         graph.add_edge("retriever", "verifier")
         graph.add_conditional_edges(
-            "verifier", self._should_retry,
+            "verifier",
+            self._should_retry,
             {"retry": "rewriter", "generate": "generate"},
         )
         graph.add_edge("generate", "memorize")
         graph.add_edge("direct", "memorize")
         graph.add_edge("memorize", END)
-
         return graph.compile()
 
-    # ========== 入口 ==========
+    def _run_sequential(self, state: AgentState) -> AgentState:
+        """无 LangGraph 时的等价顺序编排(logs 手动累积)"""
+        logs: List[str] = []
 
-    def chat(self, user_id: str, query: str, history: List[Dict] = None) -> Dict:
-        """与用户对话一轮"""
-        # 注入历史(从 L1 自动加载)
+        def step(fn):
+            nonlocal state
+            state = fn(state)
+            logs.extend(state.get("logs", []))
+            state["logs"] = list(logs)
+
+        step(self._node_router)
+        if self._should_retrieve(state) == "direct":
+            step(self._node_direct_answer)
+        else:
+            while True:
+                step(self._node_rewriter)
+                step(self._node_retriever)
+                step(self._node_verifier)
+                if self._should_retry(state) != "retry":
+                    break
+            step(self._node_generate)
+        step(self._node_memorize)
+        return state
+
+    # ========== 入口 ==========
+    def chat(
+        self, user_id: str, query: str, history: Optional[List[Dict]] = None
+    ) -> Dict:
         if history is None:
             raw = self.l1.get_recent(user_id, n=settings.l1_max_messages)
             history = [
-                {"role": m["role"], "content": m["content"]}
-                for m in raw
+                {"role": m["role"], "content": m["content"]} for m in raw
             ]
-
         initial_state: AgentState = {
             "user_id": user_id,
             "query": query,
@@ -265,31 +283,57 @@ class AgenticRAGAgent:
             "sources": [],
             "logs": [],
         }
-
         try:
-            final_state = self.graph.invoke(initial_state)
+            if self.graph is not None:
+                final_state = self.graph.invoke(initial_state)
+            else:
+                final_state = self._run_sequential(initial_state)
         except Exception as e:
             logger.error(f"图执行失败: {e}")
-            return {"final_answer": f"服务异常: {e}", "sources": [], "logs": [str(e)]}
-
+            return {
+                "final_answer": "服务异常,请稍后重试。",
+                "sources": [],
+                "logs": [f"error: {type(e).__name__}"],
+            }
         return {
             "user_id": user_id,
             "query": query,
             "final_answer": final_state["final_answer"],
             "sources": final_state["sources"],
+            "evidence": final_state.get("evidence", []),
             "routing": final_state["routing"],
             "rewritten": final_state["rewritten"],
             "logs": final_state["logs"],
         }
 
+    def forget_user(self, user_id: str) -> Dict:
+        """一键遗忘:删除 L1 + L2 + L3 事实 + 画像,返回各层删除计数"""
+        result = {"user_id": user_id}
+        for name, fn in (
+            ("l1", lambda: self.l1.delete_user(user_id)),
+            ("l2", lambda: self.l2.delete_user(user_id)),
+            ("l3", lambda: self.l3.delete_user(user_id)),
+        ):
+            try:
+                result[name] = fn()
+            except Exception as e:
+                logger.warning(f"遗忘 {name} 失败: {e}")
+                result[name] = {"error": type(e).__name__}
+        return result
+
     # ========== 工具函数 ==========
+    def _safe_profile(self, user_id: str) -> Dict:
+        try:
+            return self.l3.get_profile(user_id) or {}
+        except Exception:
+            return {}
 
     @staticmethod
-    def _format_history(history: List[Dict]) -> str:
+    def _format_history(history: Optional[List[Dict]]) -> str:
         if not history:
             return "(无)"
         return "\n".join(
-            f"[{m.get('role','user')}] {m.get('content','')}"
+            f"[{m.get('role', 'user')}] {m.get('content', '')}"
             for m in history[-10:]
         )
 

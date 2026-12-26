@@ -4,13 +4,11 @@ LoRA 微调 Hook:让用户数据微调专属模型
 - LoRAFineTuner:用 LoRA 微调小模型,场景化适配
 """
 import json
-import time
-from pathlib import Path
-from typing import List, Dict, Optional
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional
 
-from ..config import settings
 from ..llm_client import get_llm_client
 from ..utils.logger import get_logger
 
@@ -150,16 +148,16 @@ class LoRAFineTuner:
         """
         try:
             import torch
+            from peft import LoraConfig, get_peft_model
             from transformers import (
                 AutoModelForCausalLM,
                 AutoTokenizer,
-                TrainingArguments,
-                Trainer,
                 DataCollatorForLanguageModeling,
+                Trainer,
+                TrainingArguments,
             )
-            from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-        except ImportError as e:
-            logger.error(f"请安装依赖: pip install transformers peft datasets accelerate")
+        except ImportError:
+            logger.error("请安装依赖: pip install transformers peft datasets accelerate")
             raise
 
         # 1. 加载模型
@@ -244,8 +242,8 @@ class LoRAFineTuner:
         merged_path = merged_path or str(self.output_dir / "merged")
         try:
             import torch
-            from transformers import AutoModelForCausalLM, AutoTokenizer
             from peft import PeftModel
+            from transformers import AutoModelForCausalLM, AutoTokenizer
         except ImportError:
             raise
 

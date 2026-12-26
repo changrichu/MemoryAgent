@@ -4,17 +4,70 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memoryagent"
-version = "0.1.0"
+version = "0.2.0"
 description = "基于多级记忆机制的 Agentic RAG 对话系统"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
+# 默认安装只含轻量核心:API + 配置 + 日志。
+# 存储/模型/UI 等按 extras 按需安装,避免 mock 测试也要装 torch 链。
+dependencies = [
+    "fastapi>=0.110,<1.0",
+    "uvicorn[standard]>=0.27,<1.0",
+    "pydantic>=2.6,<3.0",
+    "pydantic-settings>=2.2,<3.0",
+    "python-dotenv>=1.0,<2.0",
+    "loguru>=0.7,<1.0",
+]
+
+[project.optional-dependencies]
+# 真实运行:LLM + 三层存储 + LangGraph 编排
+core = [
+    "openai>=1.30,<2.0",
+    "langgraph>=0.2,<1.0",
+    "redis>=5.0,<6.0",
+    "psycopg2-binary>=2.9,<3.0",
+    "pymilvus>=2.4,<3.0",
+]
+# 本地 Embedding / Reranker 模型(重依赖,含 torch)
+embeddings = [
+    "sentence-transformers>=2.7,<4.0",
+]
+# GraphRAG(实验性,未接主链路)
+graph = [
+    "neo4j>=5.20,<6.0",
+]
+# Streamlit Web UI
+ui = [
+    "streamlit>=1.32,<2.0",
+    "httpx>=0.27,<1.0",
+]
+# LoRA 微调(实验性,需 GPU)
+finetune = [
+    "transformers>=4.40",
+    "peft>=0.10",
+    "datasets>=2.18",
+    "accelerate>=0.29",
+]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27,<1.0",
+    "ruff>=0.3",
+    "black>=24.0",
+]
+all = [
+    "memoryagent[core,embeddings,graph,ui]",
+]
+
+[project.scripts]
+memoryagent = "ragagent.main:run"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -23,19 +76,6 @@ addopts = "-v --tb=short"
 [tool.black]
 line-length = 100
 target-version = ["py310", "py311"]
-include = '\.pyi?$'
-extend-exclude = '''
-/(
-    \.eggs
-  | \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
-  | build
-  | dist
-)/
-'''
 
 [tool.ruff]
 line-length = 100
@@ -43,4 +83,4 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
-ignore = ["E501"]  # line-too-long
+ignore = ["E501"]

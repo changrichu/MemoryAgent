@@ -17,17 +17,18 @@ logger = get_logger(__name__)
 
 def init():
     print("[init] 初始化 L2 (PostgreSQL)...")
-    l2 = L2EpisodicMemory()
+    L2EpisodicMemory()
     print("   ✅ L2 表结构就绪")
 
     print("[init] 初始化 L3 (Milvus)...")
     l3 = L3LongTermMemory()
-    print(f"   ✅ L3 collection 就绪,当前实体数: {l3.coll.num_entities}")
+    n = l3.coll.num_entities if l3.coll is not None else "不可用(降级)"
+    print(f"   ✅ L3 collection 就绪,当前实体数: {n}")
 
     print("\n[init] 初始化示例数据...")
     # 这里可以放系统级的事实(对所有用户都有效)
     sample_facts = [
-        "系统版本:MemoryAgent v0.1.0",
+        "系统版本:MemoryAgent v0.2.0",
         "支持三层记忆架构:L1 Redis / L2 PostgreSQL / L3 Milvus",
         "支持 Re-ranker:BAAI/bge-reranker-v2-m3",
     ]
