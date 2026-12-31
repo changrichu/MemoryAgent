@@ -44,7 +44,7 @@ docker compose up -d --scale memoryagent-app=3
 
 ---
 
-## 三、K8s 部署(高可用)
+## 三、K8s部署(高可用)
 
 详见 [deploy/k8s/](deploy/k8s/) (规划中)
 
@@ -52,26 +52,26 @@ docker compose up -d --scale memoryagent-app=3
 
 ## 四、性能调优
 
-### 4.1 LLM 推理优化
+### 4.1 LLM推理优化
 
 | 优化 | 收益 | 实施成本 |
 |------|------|---------|
 | 语义缓存(路线图,未实现) | 待实测 | 低 |
 | 提示词压缩 | 待实测 | 低 |
 | 小模型分级 | 待实测 | 中 |
-| vLLM 自部署 | 待实测 | 高 |
-| 流式输出 | UX 显著提升 | 低 |
+| vLLM自部署 | 待实测 | 高 |
+| 流式输出 | UX显著提升 | 低 |
 
-### 4.2 向量库优化
+### 4.2向量库优化
 
-- 调整 `nprobe`(默认 16): 越大越准越慢
-- 调整 `nlist`(默认 128): 越大越准但建索引越慢
-- 用 IVF_PQ 压缩存储(亿级规模)
+- 调整 `nprobe`(默认16): 越大越准越慢
+- 调整 `nlist`(默认128): 越大越准但建索引越慢
+- 用IVF_PQ压缩存储(亿级规模)
 
-### 4.3 数据库优化
+### 4.3数据库优化
 
 - PostgreSQL: `pgvector` 索引 + `HNSW` 比 `IVFFlat` 快
-- Redis: 启用 Pipelining、Lua 脚本
+- Redis: 启用Pipelining、Lua脚本
 
 ---
 
@@ -81,15 +81,15 @@ docker compose up -d --scale memoryagent-app=3
 
 | 指标 | 告警阈值 |
 |------|---------|
-| P99 延迟 | > 2s |
+| P99延迟 | > 2s |
 | 错误率 | > 1% |
-| Redis 内存 | > 80% |
-| Milvus 慢查询 | > 100ms |
-| LLM 失败率 | > 5% |
+| Redis内存 | > 80% |
+| Milvus慢查询 | > 100ms |
+| LLM失败率 | > 5% |
 
 ### 推荐工具
 
-- **Langfuse**(LLM 调用链路,路线图未接线)
+- **Langfuse**(LLM调用链路,路线图未接线)
 - **Prometheus + Grafana**(基础设施)
 - **Sentry**(异常捕获)
 - **ELK**(日志聚合)
@@ -109,8 +109,8 @@ docker compose up -d --scale memoryagent-app=3
 
 ## 七、安全合规
 
-- **API Key**:不要提交到 git,使用 `.env` 并加入 `.gitignore`
+- **API Key**:不要提交到git,使用 `.env` 并加入 `.gitignore`
 - **数据传输**: HTTPS(部署时由网关负责)
 - **敏感字段**: 加密存储(E2E)
-- **审计日志**: 所有 LLM 调用记录 30 天
+- **审计日志**: 所有LLM调用记录30天
 - **GDPR**: 提供 `/memory/clear/{user_id}` 一键清除接口

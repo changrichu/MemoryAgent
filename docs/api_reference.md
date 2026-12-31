@@ -1,8 +1,8 @@
-# API 参考
+# API参考
 
 ## 1. POST /chat
 
-主对话接口。完成一次完整的 Agentic RAG 流程。
+主对话接口。完成一次完整的Agentic RAG流程。
 
 ### 请求
 
@@ -81,7 +81,7 @@ GET /health
 
 ## 3. POST /memory/clear/{user_id}
 
-清空指定用户的 L1 工作记忆。
+清空指定用户的L1工作记忆。
 
 ```http
 POST /memory/clear/user_123
@@ -116,7 +116,7 @@ GET /memory/profile/user_123
 
 ## 5. DELETE /memory/{user_id}(一键遗忘,v0.2.0)
 
-删除该用户 L1 + L2 + L3 全部事实(含历史版本)+ 画像。
+删除该用户L1 + L2 + L3全部事实(含历史版本)+ 画像。
 
 ```http
 DELETE /memory/user_123
@@ -129,7 +129,7 @@ DELETE /memory/user_123
 
 ## 6. DELETE /memory/{user_id}/facts/{fact_id}
 
-删除单条长期记忆事实(校验归属,不存在返回 404)。
+删除单条长期记忆事实(校验归属,不存在返回404)。
 
 ## 7. GET /memory/facts/{user_id}
 
@@ -140,7 +140,7 @@ DELETE /memory/user_123
 
 ---
 
-## 8. Python SDK 调用(推荐用于集成)
+## 8. Python SDK调用(推荐用于集成)
 
 ```python
 from ragagent import AgenticRAGAgent
@@ -158,7 +158,7 @@ print(result["sources"])
 
 ### Streaming(规划中)
 
-未来会支持 LangChain 的 `agent.stream()` 输出 token-by-token:
+未来会支持LangChain的 `agent.stream()` 输出token-by-token:
 ```python
 for token in agent.stream("user_123", "..."):
     print(token, end="", flush=True)
@@ -172,17 +172,17 @@ for token in agent.stream("user_123", "..."):
 |--------|------|
 | 200 | 成功 |
 | 422 | 请求参数错误 |
-| 401 | API Key 缺失或错误(设置了 API_KEY 时) |
+| 401 | API Key缺失或错误(设置了API_KEY时) |
 | 404 | 事实不存在 |
-| 500 | 服务异常(detail 不含内部细节) |
+| 500 | 服务异常(detail不含内部细节) |
 
 ---
 
 ## 10. 限流
 
-目前无强制限流,生产建议在 API 网关层加入:
-- 单用户 QPS ≤ 5
-- 单 IP QPS ≤ 20
+目前无强制限流,生产建议在API网关层加入:
+- 单用户QPS ≤ 5
+- 单IP QPS ≤ 20
 
 ---
 

@@ -1,17 +1,17 @@
 # 贡献指南
 
-欢迎 PR! 🎉
+欢迎PR! 🎉
 
 ## 开发流程
 
-1. Fork 本仓库
+1. Fork本仓库
 2. 创建分支:`git checkout -b feat/your-feature`
 3. 提交代码并写测试
 4. 跑 `make test` 全部通过
 5. 跑 `make format` 格式化
-6. 提 PR
+6. 提PR
 
-## Commit 规范
+## Commit规范
 
 ```
 feat: 新功能
@@ -26,10 +26,10 @@ chore: 杂项
 ## 代码风格
 
 - Python 3.10+
-- Black 格式化(`line-length=100`)
+- Black格式化(`line-length=100`)
 - PEP 8
-- 函数必须有 docstring
-- 复杂逻辑必须有 inline 注释
+- 函数必须有docstring
+- 复杂逻辑必须有inline注释
 
 ## 测试
 
@@ -44,14 +44,14 @@ pytest tests/test_memory.py::TestL1WorkingMemory::test_add_and_get -v
 pytest --cov=src --cov-report=html
 ```
 
-## 报告 Bug
+## 报告Bug
 
-用 GitHub Issues,提供:
-- 环境(OS / Python 版本 / 包版本)
+用GitHub Issues,提供:
+- 环境(OS / Python版本 / 包版本)
 - 复现步骤
-- 期望行为 vs 实际行为
+- 期望行为vs实际行为
 - 错误日志/截图
 
 ## 提新功能建议
 
-先开 Issue 讨论设计,达成共识再写代码。
+先开Issue讨论设计,达成共识再写代码。
